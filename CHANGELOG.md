@@ -56,7 +56,7 @@ All notable changes to this project are documented here. The format follows
 ### Added — Platform and docs
 - PostgreSQL schema, numbered migrations, seed data, reporting views (`sql/`).
 - Docker Compose stack and multi-stage Dockerfiles for API, web, Go gateway; nginx sample proxy.
-- GitHub Actions CI (Python 3.10–3.12, Rust, C++, Go, web, SQL), release workflow and security checks.
+- GitHub Actions workflow definitions for CI (Python 3.10–3.12, Rust, C++, Go, web, SQL), releases and security checks under `ci/workflows/` (activate by copying to `.github/workflows/`; see `ci/README.md`).
 - README with architecture diagram, badges, generated chart, API and verification tables.
 - Docs: architecture, anti-repaint proof, API reference + OpenAPI 3.1 spec, plugins, deployment, development, troubleshooting, four tutorials.
 - Example profiles (conservative/aggressive), 24-combination grid and reproducible outputs.
@@ -65,7 +65,7 @@ All notable changes to this project are documented here. The format follows
 ### Known limitations
 - The web stream and CLI demo use deterministic synthetic ticks; live exchange streaming through the Go gateway is not wired into `/stream` yet.
 - FastAPI run history and grid job cache are in-memory and per-process; PostgreSQL schema is not written synchronously.
-- Rust/C++/Go/web components were validated in CI on clean runners; no lock files are committed for v1.0.0.
+- Rust/C++/Go/web components were not compiled locally (toolchains unavailable on the build workstation) and their workflow definitions under `ci/workflows/` had not run at release time because the publishing token lacked GitHub Workflows permission. No lock files are committed for v1.0.0.
 
 [Unreleased]: https://github.com/muhamatirham99-collab/htf-suite/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/muhamatirham99-collab/htf-suite/releases/tag/v1.0.0

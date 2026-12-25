@@ -6,7 +6,6 @@
 
 **An anti-repaint, higher-timeframe confluence engine for crypto markets — nine weighted factors, ATR-based backtesting, and a typed dashboard, built across Python, Rust, C++, Go and TypeScript.**
 
-[![CI](https://github.com/muhamatirham99-collab/htf-suite/actions/workflows/ci.yml/badge.svg)](https://github.com/muhamatirham99-collab/htf-suite/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/muhamatirham99-collab/htf-suite?color=38bdf8)](https://github.com/muhamatirham99-collab/htf-suite/releases)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](python/pyproject.toml)
 [![Rust 1.75+](https://img.shields.io/badge/rust-1.75%2B-000000?logo=rust&logoColor=white)](rust/Cargo.toml)
@@ -63,7 +62,7 @@ dashboard.
 | **FastAPI service** | REST endpoints, optional API key, sliding-window rate limit, run store, WebSocket stream, CORS. |
 | **Next.js dashboard** | App Router, strict TypeScript, Tailwind design system, candlestick chart with signal/trade markers, factor bars, stat cards, trade ledger, Jest tests. |
 | **Polyglot accelerators** | Rust/PyO3 `htf_native` with parity backtester, C++17 `htf_grid` OpenMP grid engine, Go ingestion gateway with retries and optional Redis cache. |
-| **Production plumbing** | PostgreSQL schema + migrations + seeds, Docker Compose, multi-stage Dockerfiles, GitHub Actions CI, pre-commit, Makefile, docs and tutorials. |
+| **Production plumbing** | PostgreSQL schema + migrations + seeds, Docker Compose, multi-stage Dockerfiles, GitHub Actions workflows (`ci/workflows/`, [activate before first run](ci/README.md)), pre-commit, Makefile, docs and tutorials. |
 
 ## Architecture
 
@@ -104,7 +103,8 @@ htf-suite/
 ├── examples/      # Config profiles, grid search, generated reports
 ├── docs/          # Architecture, anti-repaint proof, API, tutorials
 ├── docker/        # Multi-stage Dockerfiles for every service
-├── .github/       # CI, release, security workflows and templates
+├── .github/       # Issue and pull request templates
+├── ci/            # CI, release and security workflows (activate in .github/workflows/)
 └── docker-compose.yml
 ```
 
@@ -258,18 +258,23 @@ Details: [`web/README.md`](web/README.md).
 | Component | Stack | Status | Entry point |
 | --- | --- | --- | --- |
 | **Core engine + CLI + API** | Python 3.10+, pandas, Click, Rich, FastAPI | **Executed locally**: 135 tests pass; demo exports generated | `python/htf_suite/` |
-| **Rust extension** | Rust 1.75+, PyO3 0.22 (abi3), maturin | Source complete; built & smoke-tested in CI | `rust/src/lib.rs` |
-| **C++ grid engine** | C++17, CMake 3.20+, optional OpenMP | Source complete; built & ctest in CI | `cpp/src/main.cpp` |
-| **Go ingestion gateway** | Go 1.21, stdlib only | Source complete; `go test` in CI | `go/main.go` |
-| **Web dashboard** | Next.js 14.2, React 18.3, TypeScript 5.5, Tailwind 3.4 | Source complete; typecheck, Jest and build in CI | `web/app/page.tsx` |
-| **SQL schema** | PostgreSQL 15+ | Authored against the engine payloads | `sql/schema.sql` |
+| **Rust extension** | Rust 1.75+, PyO3 0.22 (abi3), maturin | Source complete; build & smoke test defined in `ci/workflows/ci.yml` | `rust/src/lib.rs` |
+| **C++ grid engine** | C++17, CMake 3.20+, optional OpenMP | Source complete; build & CTest defined in `ci/workflows/ci.yml` | `cpp/src/main.cpp` |
+| **Go ingestion gateway** | Go 1.21, stdlib only | Source complete; vet/test defined in `ci/workflows/ci.yml` | `go/main.go` |
+| **Web dashboard** | Next.js 14.2, React 18.3, TypeScript 5.5, Tailwind 3.4 | Source complete; typecheck, Jest and build defined in `ci/workflows/ci.yml` | `web/app/page.tsx` |
+| **SQL schema** | PostgreSQL 15+ | Authored against the engine payloads; validation job defined in `ci/workflows/ci.yml` | `sql/schema.sql` |
 
 The native Rust/C++/Go/Node toolchains were not installed on the workstation
 where this release was assembled, so those four components were not compiled
-locally and no lock files are committed. The CI workflow builds and tests each
-of them on a clean hosted runner; the table is updated honestly to reflect
-what was actually executed. The Python engine, demo runs, exports, chart,
-SQL files and all documentation were verified locally.
+locally and no lock files are committed. At release time the publishing token
+did not carry **Workflows** permission, so the GitHub Actions definitions were
+committed under [`ci/workflows/`](ci/workflows/) instead of `.github/workflows/`
+and have **not run yet**; see [`ci/README.md`](ci/README.md) for the one-minute
+activation (copy the three files into `.github/workflows/` via the GitHub web
+editor, or re-push with a token that has Workflows write permission). The CI
+workflow then builds and tests each component on clean hosted runners. The
+Python engine, demo runs, exports, chart, SQL files and all documentation were
+verified locally.
 
 ### Native Rust: `htf_native`
 
@@ -326,7 +331,7 @@ degrades gracefully when Redis or the exchange is unreachable.
 | Exit distribution | 71 target · 52 stop · 4 timeout · 1 end-of-data |
 | Export bundle | `report.json`, `signals.csv`, `trades.csv`, `equity.csv`, `config.json`, `CITATION.bib`, `chart.png`, `README.txt` |
 | Grid search (24 combos, 2,000 bars) | Best Sharpe **17.54** at `confluence_threshold=0.50`, `cooldown_bars=4`, `stop_atr_mult=1.5` |
-| Native/watch UI builds | Validated by GitHub Actions CI on clean runners |
+| Native/web/SQL builds | Workflow definitions provided in `ci/workflows/`; **not executed yet** (pending activation, see [`ci/README.md`](ci/README.md)) |
 
 Reproduce the Python checks yourself:
 
@@ -359,7 +364,8 @@ PYTHONPATH=python python -m htf_suite analyze --demo --rows 4000 --seed 42 --out
 
 ## Roadmap
 
-- [x] v1.0.0 — anti-repaint engine, 9 factors, backtester, CLI, API, Rust/C++/Go components, dashboard, Docker, CI.
+- [x] v1.0.0 — anti-repaint engine, 9 factors, backtester, CLI, API, Rust/C++/Go components, dashboard, Docker, workflow definitions.
+- [ ] Activate `ci/workflows/` in `.github/workflows/` and publish the first green CI run.
 - [ ] Persist runs/backtests directly from FastAPI into PostgreSQL (schema is ready).
 - [ ] Replace demo `/stream` ticks with live Go gateway ticks via a shared queue.
 - [ ] Publish Rust wheels and C++ binaries for Linux/macOS/Windows.

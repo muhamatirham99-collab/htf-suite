@@ -113,9 +113,18 @@ them to Redis/PostgreSQL before scaling out.
 
 ## 7. CI/CD
 
-`.github/workflows/ci.yml` builds and tests Python (3.10–3.12), Rust, C++,
-Go and the web dashboard on every push and pull request, and validates the SQL
-files against a PostgreSQL service container. `.github/workflows/release.yml`
-builds Python wheels/sdist and native artifacts on version tags and creates a
-GitHub Release draft. Pin actions to major versions and enable branch
-protection requiring CI to pass before merge.
+Workflow definitions live in [`../ci/workflows/`](../ci/workflows/) and must be
+copied to `.github/workflows/` once to activate (GitHub rejects API writes to
+`.github/workflows/` from tokens without **Workflows: Read and write**
+permission; see [`../ci/README.md`](../ci/README.md)).
+
+Once active, `ci.yml` builds and tests Python (3.10–3.12), Rust, C++, Go and
+the web dashboard on every push and pull request, and validates the SQL files
+against a PostgreSQL service container. `release.yml` builds the Python
+sdist/wheel on version tags (and manual dispatch) and creates or updates a
+GitHub Release from `CHANGELOG.md`; `security.yml` runs dependency review on
+pull requests, `pip-audit` and CodeQL for Python. Pin actions to major versions
+and enable branch protection requiring CI to pass before merge.
+
+Before activation, run the same commands locally from [`DEVELOPMENT.md`](DEVELOPMENT.md)
+or via the root `Makefile`.

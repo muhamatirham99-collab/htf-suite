@@ -82,7 +82,7 @@ web/
 │   └── ws.ts                          # WebSocket stream client
 ├── __tests__/components.test.tsx      # Jest + Testing Library suite
 ├── jest.config.js / jest.setup.ts     # next/jest, jsdom, ResizeObserver stub
-└── package.json                       # no lockfile committed (CI installs)
+└── package.json                       # no lockfile committed (npm install / CI resolves)
 ```
 
 ## Testing notes
@@ -90,9 +90,10 @@ web/
 `npm test` runs the component and formatter tests with `next/jest`. The
 `lightweight-charts` module is mocked in jsdom, so the chart test asserts the
 data mapping, marker placement (signal + entry + exit) and cleanup without a
-real canvas. `package-lock.json` is intentionally not committed at this stage;
-CI runs `npm install` (which generates it in the runner) followed by
-`npm test` and `npm run build`.
+real canvas. `package-lock.json` is intentionally not committed at this stage; the CI
+workflow in [`../ci/workflows/ci.yml`](../ci/workflows/ci.yml) (activate per
+[`../ci/README.md`](../ci/README.md)) runs `npm install` (which generates it in
+the runner) followed by `npm test` and `npm run build`.
 
 ## License
 

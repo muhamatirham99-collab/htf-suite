@@ -11,8 +11,8 @@ native-parity improvements and thoughtful features are all welcome.
 - **Propose a feature** with a clear problem statement and how it fits the
   anti-repaint invariant. Open an issue before large PRs.
 - **Improve docs or examples** — small focused PRs are ideal.
-- **Port/verify native code** — run Rust, C++ or Go suites on platforms we do
-  not have in CI and report results.
+- **Port/verify native code** — run the Rust, C++, Go or web suites on platforms
+  our workflows do not cover yet and report results.
 
 ## Ground rules
 

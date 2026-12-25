@@ -1,0 +1,77 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.venv/
+venv/
+env/
+build/
+dist/
+*.whl
+*.tar.gz
+
+# Rust
+target/
+**/target/
+*.pyd
+*.so
+*.dylib
+
+# C++
+cpp/build/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+*.o
+*.obj
+
+# Go
+go/bin/
+go/htf-suite-go
+go/htf-fetcher
+*.test
+*.out
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Lock files (intentionally not committed in v1.0.0; CI resolves deps)
+Cargo.lock
+package-lock.json
+go.sum
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local runtime output
+reports/
+htf-output/
+*.log
+*.zip
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

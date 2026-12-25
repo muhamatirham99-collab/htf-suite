@@ -1,0 +1,227 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONPATH: python
+  MPLBACKEND: Agg
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: python/requirements-dev.txt
+
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r python/requirements-dev.txt
+          python -m pip install -e ./python --no-deps
+
+      - name: Run test suite
+        working-directory: python
+        run: python -m pytest -q --no-header --cov=htf_suite --cov-report=term-missing
+
+      - name: CLI smoke test
+        run: |
+          python -m htf_suite version --json
+          python -m htf_suite analyze --demo --rows 300 --seed 42 --no-chart --quiet --out "$RUNNER_TEMP/htf-smoke"
+          test -s "$RUNNER_TEMP/htf-smoke/report.json"
+          test -s "$RUNNER_TEMP/htf-smoke/trades.csv"
+
+  rust:
+    name: Rust extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+
+      - name: Pure-Rust unit tests
+        env:
+          PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: cargo test --manifest-path rust/Cargo.toml --no-default-features --lib
+
+      - name: Build extension with maturin and smoke test
+        run: |
+          python -m venv .venv-rust
+          . .venv-rust/bin/activate
+          python -m pip install --upgrade pip maturin
+          maturin develop --release --manifest-path rust/Cargo.toml
+          python - <<'PY'
+          import htf_native as n
+          print("htf_native", n.__version__, n.native_version())
+          assert n.__version__ == "1.0.0"
+          swings = n.detect_swings([1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1], [1, 0.5, 0.2, 0.5, 1, 2, 1.5, 1, 0.5, 1, 1.5], 2)
+          assert isinstance(swings, dict)
+          ema = n.ema([1.0, 2.0, 3.0, 4.0, 5.0], 3)
+          assert len(ema) == 5 and ema[-1] > ema[0]
+          assert len(n.atr([2, 3, 4, 3, 4], [1, 1.5, 2, 2, 3], [1.5, 2.5, 3, 2.5, 3.5], 3)) == 5
+          print("native smoke OK")
+          PY
+
+  cpp:
+    name: C++ grid engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release -DHTF_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build cpp/build --parallel
+
+      - name: Run CTest suite
+        run: ctest --test-dir cpp/build --output-on-failure
+
+      - name: Binary smoke test
+        run: |
+          python3 - <<'PY'
+          import csv, math, random
+          random.seed(42)
+          rows, price = [], 100.0
+          for i in range(420):
+              drift = 0.0004 * math.sin(i / 18.0) + random.uniform(-0.002, 0.002)
+              o = price
+              c = max(1.0, o * (1.0 + drift))
+              h = max(o, c) * (1.0 + abs(random.uniform(0, 0.003)))
+              l = min(o, c) * (1.0 - abs(random.uniform(0, 0.003)))
+              rows.append([f"2024-01-01T00:00:00+00:00" if i == 0 else (__import__("datetime").datetime(2024, 1, 1, tzinfo=__import__("datetime").timezone.utc) + __import__("datetime").timedelta(minutes=15 * i)).isoformat(), f"{o:.4f}", f"{h:.4f}", f"{l:.4f}", f"{c:.4f}", f"{100 + i % 37:.2f}"])
+              price = c
+          with open("cpp_smoke.csv", "w", newline="") as fh:
+              w = csv.writer(fh)
+              w.writerow(["timestamp", "open", "high", "low", "close", "volume"])
+              w.writerows(rows)
+          PY
+          ./cpp/build/htf_grid --version
+          printf '%s' '{"csv_path":"cpp_smoke.csv","base_config":{"ltf":"15min","htf":"4h","confluence_threshold":0.55},"grid":{"confluence_threshold":[0.5,0.55],"stop_atr_mult":[1.2,1.5]},"metric":"sharpe"}' > cpp_job.json
+          ./cpp/build/htf_grid < cpp_job.json > cpp_out.json
+          python3 - <<'PY'
+          import json
+          out = json.load(open("cpp_out.json"))
+          assert out["backend"] == "cpp"
+          assert out["n_combinations"] == 4 and out["n_completed"] == 4, out
+          assert out["best"] is not None and len(out["results"]) == 4
+          print("cpp smoke OK:", out["best"]["params"], round(out["best"]["score"], 4))
+          PY
+
+  go:
+    name: Go gateway
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./... -count=1
+
+      - name: Build
+        run: go build -trimpath -o "$RUNNER_TEMP/htf-fetcher" .
+      - name: Version
+        run: go run . --version
+
+  web:
+    name: Web dashboard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package.json
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test -- --watchAll=false --ci
+
+      - name: Production build (includes type checking)
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+  sql:
+    name: PostgreSQL schema
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: htf
+          POSTGRES_PASSWORD: htf
+          POSTGRES_DB: htf_suite
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U htf -d htf_suite"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: htf
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply schema, migrations and seeds
+        run: |
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -f sql/schema.sql
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -f sql/migrations/001_init.sql
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -f sql/migrations/002_add_run_metadata.sql
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -f sql/seeds/sample.sql
+
+      - name: Verify views and data
+        run: |
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -c "SELECT symbol, status, n_trades, round(net_pnl::numeric, 2) AS net_pnl FROM v_run_summary;"
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -c "SELECT count(*) AS open_trades_view FROM v_trade_ledger;"
+          psql -h localhost -U htf -d htf_suite -v ON_ERROR_STOP=1 -c "SELECT direction, score, factors->>'htf_trend' AS htf_trend FROM v_latest_signals;"

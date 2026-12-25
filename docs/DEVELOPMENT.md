@@ -22,8 +22,9 @@ See the tree in the root `README.md` and the module map in
 * Generated artifacts (`__pycache__`, `.pytest_cache`, `target/`, `build/`,
   `node_modules/`, `.next/`, `dist/`, local `reports/`) are gitignored.
 * Lock files for Rust (`Cargo.lock`), Node (`package-lock.json`) and Go
-  (`go.sum`) are not committed in v1.0.0; CI resolves dependencies in the
-  runner. Go uses only the standard library.
+  (`go.sum`) are not committed in v1.0.0; CI (once activated from
+  `ci/workflows/`) and Docker builds resolve dependencies in the runner. Go
+  uses only the standard library.
 
 ## Python
 
@@ -152,8 +153,9 @@ pre-commit run --all-files
 ## Definition of done
 
 - [ ] Python tests and Ruff pass locally.
-- [ ] Affected native/web targets build and test (or are explicitly called out
-      as CI-validated when a toolchain is unavailable locally).
+- [ ] Affected native/web targets build and test (or state explicitly that the
+      toolchain was unavailable and which workflow in `ci/workflows/` covers
+      the check once activated).
 - [ ] Docs, examples and API contract updated.
 - [ ] No generated caches, secrets or environment files staged.
 - [ ] `git diff` reviewed for accidental binary or large output files.
