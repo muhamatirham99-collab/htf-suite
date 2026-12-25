@@ -1,0 +1,13 @@
+# Aggressive confluence profile — more trades, tighter invalidation.
+# Load with: htf analyze --demo --config examples/configs/aggressive.yaml
+ltf: 15min
+htf: 4h
+swing_lookback: 4
+confluence_threshold: 0.45
+cooldown_bars: 3
+risk_per_trade: 0.015
+stop_atr_mult: 1.2
+target_r_mult: 2.0
+max_bars_in_trade: 30
+fee_pct: 0.0004
+slippage_pct: 0.0002

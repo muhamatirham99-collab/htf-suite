@@ -1,0 +1,103 @@
+name: htf-suite
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-htf}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-htf}
+      POSTGRES_DB: ${POSTGRES_DB:-htf_suite}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./sql/migrations/002_add_run_metadata.sql:/docker-entrypoint-initdb.d/02_run_metadata.sql:ro
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-htf} -d ${POSTGRES_DB:-htf_suite}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.python
+    restart: unless-stopped
+    environment:
+      HTF_API_KEY: ${HTF_API_KEY:-}
+      HTF_RATE_LIMIT: ${HTF_RATE_LIMIT:-100}
+      HTF_CORS_ORIGINS: ${HTF_CORS_ORIGINS:-*}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://htf:htf@db:5432/htf_suite}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${HTF_API_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+
+  fetcher:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.go
+    restart: unless-stopped
+    environment:
+      HTF_GO_ADDR: ":8080"
+      HTF_REDIS_ADDR: ${HTF_REDIS_ADDR:-}
+      HTF_REDIS_PASSWORD: ${HTF_REDIS_PASSWORD:-}
+    ports:
+      - "${HTF_FETCHER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_BASE: /api/proxy
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    environment:
+      HTF_API_URL: http://api:8000
+      HTF_API_KEY: ${HTF_API_KEY:-}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${HTF_WEB_PORT:-3000}:3000"
+
+  proxy:
+    image: nginx:1.27-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    ports:
+      - "${HTF_PROXY_PORT:-8081}:8080"
+
+volumes:
+  pgdata:

@@ -1,0 +1,23 @@
+# Keep Docker build contexts small.
+.git
+.github
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+**/.next
+**/out
+**/coverage
+**/target
+cpp/build
+**/*.tsbuildinfo
+.venv
+venv
+examples
+docs/assets
+reports
+*.log
+*.zip
+.env
+.env.*

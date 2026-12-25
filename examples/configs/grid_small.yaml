@@ -1,0 +1,5 @@
+# Small grid used by the README walkthrough:
+#   htf grid --demo --rows 2000 --grid-file examples/configs/grid_small.yaml --metric sharpe
+confluence_threshold: [0.5, 0.55, 0.6, 0.65]
+cooldown_bars: [2, 4, 6]
+stop_atr_mult: [1.2, 1.5]

@@ -1,0 +1,13 @@
+# Conservative confluence profile — fewer, higher-quality signals.
+# Load with: htf analyze --demo --config examples/configs/conservative.yaml
+ltf: 15min
+htf: 4h
+swing_lookback: 6
+confluence_threshold: 0.68
+cooldown_bars: 8
+risk_per_trade: 0.005
+stop_atr_mult: 2.0
+target_r_mult: 2.5
+max_bars_in_trade: 60
+fee_pct: 0.0004
+slippage_pct: 0.0002
