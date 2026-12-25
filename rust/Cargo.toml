@@ -1,0 +1,33 @@
+[package]
+name = "htf-native"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.75"
+license = "Apache-2.0"
+description = "Native Rust accelerators for the HTF Trading Suite (swing/FVG detection, indicators, backtest)"
+repository = "https://github.com/muhamatirham99-collab/htf-suite"
+homepage = "https://github.com/muhamatirham99-collab/htf-suite"
+keywords = ["trading", "technical-analysis", "pyo3", "order-blocks", "fvg"]
+categories = ["science", "api-bindings"]
+
+[lib]
+name = "htf_native"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Default features are tuned for `maturin` / wheel builds. Pure-Rust unit tests
+# do not touch Python and can run with `cargo test --no-default-features`.
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["abi3-py310"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+
+[[bench]]
+name = "benchmarks"
+harness = false
