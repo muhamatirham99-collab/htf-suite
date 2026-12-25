@@ -137,7 +137,7 @@ BacktestResult run_backtest(const std::vector<double>& opens,
             }
 
             // 2) Time stop: close at market after max_bars_in_trade bars.
-            if (j - entry_index) >= params.max_bars_in_trade) {
+            if ((j - entry_index) >= params.max_bars_in_trade) {
                 exit_index = j;
                 raw_exit = closes[j];
                 exit_code = EXIT_TIMEOUT;

@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn fvg_bullish_bearish_and_size_filter() {
         let high = [10.0, 11.5, 12.0, 12.0];
-        let low = [9.0, 9.8, 11.0, 11.8];
+        let low = [9.0, 9.8, 11.0, 11.2];
         let gaps = detect_fvg(&high, &low, 0.05);
         assert_eq!(gaps.len(), 1);
         let (idx, dir, top, bottom) = gaps[0];

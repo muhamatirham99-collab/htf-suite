@@ -168,7 +168,9 @@ scores are serialized as `null`.
 | `GET /runs/{run_uuid}` | Full stored `/analyze` payload, or `404 {"detail":"run not found"}`. |
 | `DELETE /runs/{run_uuid}` | `{"deleted": true, "run_uuid": "…"}` or 404. |
 
-The store is bounded (default 500 runs) and in memory; rows are lost on restart.
+When `DATABASE_URL` is configured, run history is stored in PostgreSQL and
+survives API restarts. Without it, the API uses a bounded in-memory store
+(default 500 runs), and rows are lost on restart.
 
 ## WebSocket `/stream`
 

@@ -11,6 +11,8 @@ Endpoints
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import os
 import platform
@@ -119,17 +121,86 @@ def _utc_now() -> str:
 
 # --------------------------------------------------------------------------- run store
 class RunStore:
-    """Thread-safe bounded in-memory store for completed analysis runs."""
+    """Thread-safe bounded run store, backed by PostgreSQL when configured."""
 
-    def __init__(self, max_runs: int = 500) -> None:
+    def __init__(self, max_runs: int = 500, database_url: Optional[str] = None) -> None:
         self.max_runs = max_runs
+        self.database_url = (database_url or "").strip() or None
         self._items: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         self._next_id = 1
         self._lock = threading.RLock()
+        self._database = None
+        if self.database_url:
+            try:
+                import psycopg
+
+                self._database = psycopg
+            except ImportError as exc:
+                raise RuntimeError(
+                    "DATABASE_URL requires the psycopg API extra: pip install 'htf-suite[api]'"
+                ) from exc
+
+    def _db_connect(self):
+        if self._database is None:
+            raise RuntimeError("PostgreSQL run store is not configured")
+        return self._database.connect(self.database_url)
 
     def add(self, payload: Dict[str, Any], symbol: str) -> Dict[str, Any]:
         with self._lock:
             run_id = payload["run_id"]
+            if self.database_url:
+                meta = payload.get("meta", {})
+                stats = payload.get("stats", {})
+                config = payload.get("config", {})
+                config_json = json.dumps(config, sort_keys=True, separators=(",", ":"))
+                with self._db_connect() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """
+                            INSERT INTO runs (
+                                symbol, exchange, ltf, htf, config_hash, config_json,
+                                status, started_at, finished_at, n_bars, n_signals, n_trades,
+                                final_equity, net_pnl, win_rate, profit_factor, max_drawdown,
+                                sharpe, sortino, payload_json
+                            ) VALUES (
+                                %s, %s, %s, %s, %s, %s::jsonb,
+                                %s, NOW(), NOW(), %s, %s, %s,
+                                %s, %s, %s, %s, %s, %s, %s, %s::jsonb
+                            )
+                            """,
+                            (
+                                symbol,
+                                meta.get("exchange", "unknown"),
+                                meta.get("ltf", config.get("ltf", "15min")),
+                                meta.get("htf", config.get("htf", "4h")),
+                                hashlib.sha256(config_json.encode()).hexdigest(),
+                                config_json,
+                                payload.get("status", "completed"),
+                                payload.get("summary", {}).get("n_bars"),
+                                payload.get("summary", {}).get("n_signals"),
+                                stats.get("n_trades"),
+                                stats.get("final_equity"),
+                                stats.get("net_pnl"),
+                                stats.get("win_rate"),
+                                stats.get("profit_factor"),
+                                stats.get("max_drawdown"),
+                                stats.get("sharpe"),
+                                stats.get("sortino"),
+                                json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                            ),
+                        )
+                record = {
+                    "id": self._next_id,
+                    "run_uuid": run_id,
+                    "symbol": symbol,
+                    "status": payload.get("status", "completed"),
+                    "net_pnl": stats.get("net_pnl", 0.0),
+                    "win_rate": stats.get("win_rate", 0.0),
+                    "started_at": _utc_now(),
+                    "payload": payload,
+                }
+                self._next_id += 1
+                return record
             record = {
                 "id": self._next_id,
                 "run_uuid": run_id,
@@ -148,6 +219,45 @@ class RunStore:
 
     def list(self, *, symbol: Optional[str] = None, status: Optional[str] = None, limit: int = 20) -> Dict[str, Any]:
         with self._lock:
+            if self.database_url:
+                clauses: List[str] = []
+                params: List[Any] = []
+                if symbol:
+                    clauses.append("symbol ILIKE %s")
+                    params.append(symbol)
+                if status:
+                    clauses.append("status = %s")
+                    params.append(status)
+                where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+                params.extend([limit])
+                with self._db_connect() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT COUNT(*) FROM runs" + where, tuple(params[:-1]))
+                        total = cur.fetchone()[0]
+                        cur.execute(
+                            """
+                            SELECT id, payload_json, symbol, status, net_pnl, win_rate, started_at
+                            FROM runs
+                            """ + where + """
+                            ORDER BY started_at DESC
+                            LIMIT %s
+                            """,
+                            tuple(params),
+                        )
+                        rows = cur.fetchall()
+                        records = []
+                        for row_id, payload_json, row_symbol, row_status, net_pnl, win_rate, started_at in rows:
+                            payload = payload_json if isinstance(payload_json, dict) else json.loads(payload_json)
+                            records.append({
+                                "id": row_id,
+                                "run_uuid": payload.get("run_id"),
+                                "symbol": row_symbol,
+                                "status": row_status,
+                                "net_pnl": net_pnl or 0.0,
+                                "win_rate": win_rate or 0.0,
+                                "started_at": started_at.isoformat().replace("+00:00", "Z"),
+                            })
+                return {"runs": to_jsonable(records), "total": total}
             records = list(reversed(self._items.values()))
             if symbol:
                 records = [r for r in records if str(r["symbol"]).upper() == symbol.upper()]
@@ -165,20 +275,46 @@ class RunStore:
 
     def get(self, run_uuid: str) -> Optional[Dict[str, Any]]:
         with self._lock:
+            if self.database_url:
+                with self._db_connect() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT payload_json FROM runs WHERE payload_json->>'run_id' = %s",
+                            (run_uuid,),
+                        )
+                        row = cur.fetchone()
+                        if not row:
+                            return None
+                        payload_json = row[0]
+                        return payload_json if isinstance(payload_json, dict) else json.loads(payload_json)
             record = self._items.get(run_uuid)
             return record["payload"] if record else None
 
     def delete(self, run_uuid: str) -> bool:
         with self._lock:
+            if self.database_url:
+                with self._db_connect() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "DELETE FROM runs WHERE payload_json->>'run_id' = %s",
+                            (run_uuid,),
+                        )
+                        return cur.rowcount > 0
             return self._items.pop(run_uuid, None) is not None
 
     def clear(self) -> None:
         with self._lock:
+            if self.database_url:
+                with self._db_connect() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("DELETE FROM runs")
+                self._next_id = 1
+                return
             self._items.clear()
             self._next_id = 1
 
 
-store = RunStore()
+store = RunStore(database_url=os.environ.get("DATABASE_URL"))
 _grid_jobs: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 
 

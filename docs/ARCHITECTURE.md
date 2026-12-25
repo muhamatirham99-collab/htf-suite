@@ -147,9 +147,9 @@ The gateway wraps Binance and Bybit public REST APIs with:
 `sql/schema.sql` defines runs, trades, signals, structure events, order
 blocks, FVGs, liquidity levels, sweeps, equity curve, market data cache, grid
 jobs and plugins. `sql/migrations/002_add_run_metadata.sql` adds provenance
-columns and reporting views. The FastAPI server currently uses a bounded
-in-memory run store; the schema is the persistence contract for production
-deployments.
+columns and reporting views. The FastAPI server persists run payloads to
+PostgreSQL when `DATABASE_URL` is configured, with a bounded in-memory fallback
+for local development.
 
 ## 6. Design principles
 

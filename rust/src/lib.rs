@@ -7,7 +7,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-pub mod backtest;
+pub mod backtest_engine;
 pub mod indicators;
 pub mod utils;
 
@@ -115,7 +115,7 @@ fn backtest(
     if stop_atr_mult <= 0.0 || target_r_mult <= 0.0 {
         return Err(PyValueError::new_err("stop_atr_mult and target_r_mult must be > 0"));
     }
-    let params = backtest::BacktestParams {
+    let params = backtest_engine::BacktestParams {
         initial_equity,
         risk_per_trade,
         fee_pct,
@@ -124,7 +124,7 @@ fn backtest(
         target_r_mult,
         max_bars_in_trade,
     };
-    let out = backtest::run_backtest(&opens, &highs, &lows, &closes, &atr, &signals, &params);
+    let out = backtest_engine::run_backtest(&opens, &highs, &lows, &closes, &atr, &signals, &params);
     let rows = out
         .trades
         .iter()

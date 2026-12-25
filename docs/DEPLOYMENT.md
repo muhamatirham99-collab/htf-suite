@@ -49,15 +49,16 @@ manager or Docker secrets; do not bake them into `NEXT_PUBLIC_*` values.
 ```bash
 docker compose exec -T db psql -U htf -d htf_suite < sql/schema.sql
 docker compose exec -T db psql -U htf -d htf_suite < sql/migrations/002_add_run_metadata.sql
+docker compose exec -T db psql -U htf -d htf_suite < sql/migrations/003_add_run_payload.sql
 # optional demo rows
 docker compose exec -T db psql -U htf -d htf_suite < sql/seeds/sample.sql
 docker compose exec db psql -U htf -d htf_suite -c "select symbol,status,net_pnl,sharpe from v_run_summary;"
 ```
 
 `sql/schema.sql` and `sql/migrations/001_init.sql` are identical; apply one of
-them, then `002_add_run_metadata.sql`. The FastAPI v1.0.0 run store is
-in-memory, so the schema is prepared for a persistence worker rather than
-written synchronously by `api`.
+them, then migrations `002` and `003`. When `DATABASE_URL` is configured, the
+FastAPI run store writes analysis payloads to PostgreSQL. Without it, the API
+uses the bounded in-memory store. Compose configures the database URL by default.
 
 ## 3. Running without Docker
 
@@ -74,9 +75,8 @@ cd go && go build -o ../bin/htf-fetcher . && ../bin/htf-fetcher --addr :8080 --r
 ```
 
 Use a process supervisor (systemd, Docker restart policies, Kubernetes) to
-keep the services running. For multiple API workers, note that the run store,
-grid job cache and rate limiter are per-process; use sticky sessions or move
-them to Redis/PostgreSQL before scaling out.
+keep the services running. For multiple API workers, the grid job cache and
+rate limiter remain per-process; use shared infrastructure before scaling out.
 
 ## 4. Production hardening checklist
 
@@ -108,7 +108,7 @@ them to Redis/PostgreSQL before scaling out.
 | `/analyze` CPU (pandas) | Horizontally scale API replicas behind a load balancer; keep demo rows bounded. |
 | Grid searches | Use `backend: cpp` (OpenMP) or run as batch jobs; grid job cache is process-local. |
 | Market data calls | Deploy the Go gateway close to exchanges, enable Redis, respect exchange rate limits. |
-| Run history | Replace in-memory `RunStore` with PostgreSQL writes using the provided schema. |
+| Run history | Configure `DATABASE_URL` to persist run history in PostgreSQL. |
 | Streaming | Route `/stream` via a WebSocket-capable proxy; replace demo ticks with live gateway ticks. |
 
 ## 7. CI/CD

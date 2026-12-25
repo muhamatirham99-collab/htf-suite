@@ -12,6 +12,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
       - ./sql/migrations/002_add_run_metadata.sql:/docker-entrypoint-initdb.d/02_run_metadata.sql:ro
+      - ./sql/migrations/003_add_run_payload.sql:/docker-entrypoint-initdb.d/03_run_payload.sql:ro
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     healthcheck:

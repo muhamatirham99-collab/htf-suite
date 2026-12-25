@@ -87,11 +87,11 @@ void test_rolling() {
 
 void test_swings() {
     const std::vector<double> high = {1, 2, 6, 3, 5, 3, 5, 2, 1};
-    const std::vector<double> low = {1, 2, 6, 3, 5, 3, 5, 2, 1};
+    const std::vector<double> low = {1, 0.5, 0.4, 0.8, 0.7, 0.6, 0.8, 0.9, 1};
     std::vector<int> highs, lows;
     detect_swings(high, low, 2, highs, lows);
     CHECK(highs.size() == 1 && highs[0] == 2);
-    CHECK(lows.size() == 1 && lows[0] == 5);
+    CHECK(lows.size() == 2 && lows[0] == 2 && lows[1] == 5);
     detect_swings(high, low, 5, highs, lows);  // too short for confirmation
     CHECK(highs.empty() && lows.empty());
 }
@@ -296,7 +296,7 @@ void test_config_validation() {
     }
     CHECK(threw);
     GridConfig override_cfg;
-    const Value parsed = htf::json::Value::parse(R"({"confluence_threshold": 0.6, "stop_atr_mult": 2.5, "ob_require_break": false})");
+    const htf::json::Value parsed = htf::json::Value::parse(R"({"confluence_threshold": 0.6, "stop_atr_mult": 2.5, "ob_require_break": false})");
     CHECK(override_cfg.apply_override("confluence_threshold", parsed.at("confluence_threshold")));
     CHECK(override_cfg.apply_override("stop_atr_mult", parsed.at("stop_atr_mult")));
     CHECK(override_cfg.apply_override("ob_require_break", parsed.at("ob_require_break")));

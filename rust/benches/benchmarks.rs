@@ -5,7 +5,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use htf_native::backtest::{run_backtest, BacktestParams};
+use htf_native::backtest_engine::{run_backtest, BacktestParams};
 use htf_native::indicators::{atr, detect_fvg, detect_swings, ema};
 
 fn synthetic(n: usize) -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
