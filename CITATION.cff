@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use this software in research, please cite it as below."
+title: "HTF Trading Suite: Multi-Language Edition"
+type: software
+version: 1.0.0
+date-released: 2026-12-25
+license: MIT
+repository-code: "https://github.com/muhamatirham99-collab/htf-suite"
+url: "https://github.com/muhamatirham99-collab/htf-suite"
+abstract: >-
+  Anti-repaint multi-timeframe confluence trading engine with nine weighted
+  factors, ATR backtester, Rust/PyO3 accelerators, C++ grid-search engine,
+  Go ingestion gateway, FastAPI service, Next.js dashboard and PostgreSQL schema.
+keywords:
+  - trading
+  - backtesting
+  - multi-timeframe
+  - market-structure
+  - order-blocks
+  - fair-value-gap
+  - liquidity
+  - quantitative-finance
+  - rust
+  - python
+authors:
+  - name: "HTF Suite Contributors"
+  - name: "muhamatirham99-collab"
+    alias: "muhamatirham99-collab"
+preferred-citation:
+  type: software
+  title: "HTF Trading Suite: Multi-Language Edition"
+  year: 2026
+  version: "1.0.0"
+  authors:
+    - name: "HTF Suite Contributors"
+  url: "https://github.com/muhamatirham99-collab/htf-suite"

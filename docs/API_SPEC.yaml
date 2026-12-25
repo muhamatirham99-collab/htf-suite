@@ -1,0 +1,447 @@
+openapi: 3.1.0
+info:
+  title: HTF Trading Suite API
+  version: "1.0.0"
+  description: >-
+    Anti-repaint higher-timeframe confluence engine. REST endpoints for analysis,
+    backtesting, grid search and run history; WebSocket /stream for demo ticks.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  contact:
+    name: HTF Suite Contributors
+    url: https://github.com/muhamatirham99-collab/htf-suite
+servers:
+  - url: http://localhost:8000
+    description: Local FastAPI service
+tags:
+  - name: system
+  - name: analysis
+  - name: runs
+  - name: stream
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Health check (no API key required)
+      responses:
+        "200":
+          description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version, uptime_sec]
+                properties:
+                  status: { type: string, examples: [ok] }
+                  version: { type: string, examples: ["1.0.0"] }
+                  uptime_sec: { type: integer, examples: [3600] }
+  /version:
+    get:
+      tags: [system]
+      summary: Component versions and native availability
+      responses:
+        "200":
+          description: Version matrix
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string }
+                  python: { type: string }
+                  rust: { type: string }
+                  cpp: { type: string }
+                  go: { type: string }
+                  service: { type: string }
+  /symbols:
+    get:
+      tags: [system]
+      summary: Supported symbols, exchanges and timeframes
+      responses:
+        "200":
+          description: Symbol catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  symbols:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        symbol: { type: string }
+                        exchange: { type: string }
+                        timeframes: { type: array, items: { type: string } }
+  /analyze:
+    post:
+      tags: [analysis]
+      summary: Run the full HTF pipeline and backtest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeRequest"
+      responses:
+        "200":
+          description: Full analysis payload (also stored in the run store)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /backtest:
+    post:
+      tags: [analysis]
+      summary: Backtest-only payload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                csv_path: { type: [string, "null"] }
+                demo: { type: boolean, default: true }
+                demo_rows: { type: integer, default: 4000, minimum: 50, maximum: 200000 }
+                symbol: { type: [string, "null"] }
+                config: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Backtest result with exactly six top-level keys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [meta, summary, stats, trades, equity_curve, equity_timestamps]
+                properties:
+                  meta: { type: object }
+                  summary: { type: object }
+                  stats: { $ref: "#/components/schemas/Stats" }
+                  trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }
+                  equity_curve: { type: array, items: { type: number } }
+                  equity_timestamps: { type: array, items: { type: string, format: date-time } }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /grid:
+    post:
+      tags: [analysis]
+      summary: Grid search over configuration fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                csv_path: { type: [string, "null"] }
+                demo: { type: boolean, default: true }
+                demo_rows: { type: integer, default: 4000, minimum: 50, maximum: 100000 }
+                symbol: { type: [string, "null"] }
+                grid:
+                  type: object
+                  additionalProperties:
+                    type: array
+                    items: { type: [number, string] }
+                  default:
+                    stop_atr_mult: [1.0, 1.5, 2.0]
+                    target_r_mult: [2.0, 2.5]
+                    confluence_threshold: [0.55, 0.6]
+                metric:
+                  type: string
+                  default: sharpe
+                  enum: [avg_r, calmar, expectancy, final_equity, max_drawdown_pct, net_pnl, net_pnl_pct, profit_factor, recovery_factor, sharpe, sortino, win_rate]
+                config: { type: object, additionalProperties: true }
+                max_results: { type: integer, default: 50, minimum: 1, maximum: 500 }
+                backend: { type: string, default: python, enum: [python, cpp] }
+            examples:
+              bybit:
+                value:
+                  demo: true
+                  demo_rows: 2000
+                  grid: { confluence_threshold: [0.5, 0.55, 0.6], cooldown_bars: [2, 4] }
+                  metric: sharpe
+      responses:
+        "200":
+          description: Ranked grid results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GridResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /runs:
+    get:
+      tags: [runs]
+      summary: List stored runs (newest first)
+      parameters:
+        - { name: symbol, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, minimum: 1, maximum: 500 } }
+      responses:
+        "200":
+          description: Run summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        run_uuid: { type: string }
+                        symbol: { type: string }
+                        status: { type: string }
+                        net_pnl: { type: number }
+                        win_rate: { type: number }
+                        started_at: { type: string, format: date-time }
+                  total: { type: integer }
+  /runs/{run_uuid}:
+    parameters:
+      - { name: run_uuid, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [runs]
+      summary: Fetch a stored run payload
+      responses:
+        "200":
+          description: Stored payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [runs]
+      summary: Delete a stored run
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean }
+                  run_uuid: { type: string }
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: Required on non-public routes only when HTF_API_KEY is set on the server.
+  responses:
+    BadRequest:
+      description: Invalid input (for example an unreadable CSV or invalid config field)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid API key
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              detail: { type: string, examples: [unauthorized] }
+              code: { type: string, examples: [unauthorized] }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Sliding-window rate limit exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              detail: { type: string, examples: ["rate limit exceeded"] }
+              code: { type: string, examples: [rate_limited] }
+  schemas:
+    Error:
+      type: object
+      properties:
+        detail: { type: string }
+        code: { type: string }
+        error_id: { type: string }
+    AnalyzeRequest:
+      type: object
+      properties:
+        csv_path: { type: [string, "null"], description: Server-local CSV or Parquet path }
+        demo: { type: boolean, default: true }
+        demo_rows: { type: integer, default: 4000, minimum: 50, maximum: 200000 }
+        symbol: { type: [string, "null"] }
+        ltf: { type: string, default: 15min }
+        htf: { type: string, default: 4h }
+        confluence: { type: number, default: 0.55, minimum: 0, maximum: 1 }
+        risk_pct: { type: number, default: 1.0, exclusiveMinimum: 0, maximum: 100 }
+        fee_pct: { type: number, default: 0.04, minimum: 0, maximum: 5 }
+        slippage_pct: { type: number, default: 0.02, minimum: 0, maximum: 5 }
+        initial_equity: { type: number, default: 10000, exclusiveMinimum: 0 }
+        swing_lookback: { type: integer, default: 5, minimum: 1, maximum: 50 }
+        dealing_range_lookback: { type: integer, default: 80, minimum: 5, maximum: 2000 }
+        atr_period: { type: integer, default: 14, minimum: 1, maximum: 500 }
+        stop_atr_mult: { type: number, default: 1.5, exclusiveMinimum: 0, maximum: 100 }
+        target_r_mult: { type: number, default: 2.0, exclusiveMinimum: 0, maximum: 100 }
+        max_bars_in_trade: { type: integer, default: 40, minimum: 1, maximum: 5000 }
+        seed: { type: integer, default: 42 }
+      additionalProperties: true
+    Signal:
+      type: object
+      required: [index, timestamp, direction, score, factors]
+      properties:
+        index: { type: integer }
+        timestamp: { type: string, format: date-time }
+        direction: { type: string, enum: [long, short] }
+        score: { type: number, minimum: -1, maximum: 1 }
+        factors:
+          type: object
+          additionalProperties: { type: number }
+          properties:
+            htf_trend: { type: number }
+            htf_candle: { type: number }
+            range_position: { type: number }
+            liquidity_sweep: { type: number }
+            fvg: { type: number }
+            order_block: { type: number }
+            structure: { type: number }
+            momentum: { type: number }
+            volume: { type: number }
+    Trade:
+      type: object
+      properties:
+        entry_index: { type: integer }
+        exit_index: { type: integer }
+        direction: { type: string, enum: [long, short] }
+        entry_time: { type: string, format: date-time }
+        exit_time: { type: string, format: date-time }
+        entry_price: { type: number }
+        exit_price: { type: number }
+        stop: { type: number }
+        target: { type: number }
+        pnl: { type: number }
+        pnl_pct: { type: number, description: Fraction of equity (0.0184 = 1.84%) }
+        r_multiple: { type: number }
+        exit_reason: { type: string, enum: [target, stop, timeout, signal_flip, eod] }
+        bars_held: { type: integer }
+        size: { type: number }
+        fees: { type: number }
+    Stats:
+      type: object
+      properties:
+        n_trades: { type: integer }
+        n_wins: { type: integer }
+        n_losses: { type: integer }
+        win_rate: { type: number, description: "Fraction in [0, 1]" }
+        profit_factor: { type: [number, "null"] }
+        net_pnl: { type: number }
+        net_pnl_pct: { type: number }
+        avg_r: { type: number }
+        expectancy: { type: number }
+        avg_win: { type: number }
+        avg_loss: { type: number }
+        gross_profit: { type: number }
+        gross_loss: { type: number }
+        fees_paid: { type: number }
+        max_drawdown_pct: { type: number, description: Negative percentage }
+        max_drawdown_abs: { type: number }
+        sharpe: { type: number }
+        sortino: { type: number }
+        calmar: { type: number }
+        recovery_factor: { type: number }
+        final_equity: { type: number }
+        initial_equity: { type: number }
+        exit_reasons: { type: object, additionalProperties: { type: integer } }
+        avg_bars_held: { type: number }
+    Candle:
+      type: object
+      required: [timestamp, open, high, low, close, volume]
+      properties:
+        timestamp: { type: string, format: date-time }
+        open: { type: number }
+        high: { type: number }
+        low: { type: number }
+        close: { type: number }
+        volume: { type: number }
+    AnalyzeResponse:
+      type: object
+      required: [run_id, status, meta, config, summary, dealing_range, stats, signals, trades, candles]
+      properties:
+        run_id: { type: string }
+        status: { type: string, examples: [completed] }
+        meta:
+          type: object
+          properties:
+            version: { type: string }
+            run_id: { type: string }
+            symbol: { type: string }
+            ltf: { type: string }
+            htf: { type: string }
+            engine: { type: string }
+        config: { type: object, additionalProperties: true }
+        summary: { type: object, additionalProperties: true }
+        dealing_range:
+          type: object
+          properties:
+            high: { type: number }
+            low: { type: number }
+            equilibrium: { type: number }
+            position_pct: { type: number }
+            zone: { type: string, enum: [discount, equilibrium, premium] }
+        stats: { $ref: "#/components/schemas/Stats" }
+        signals: { type: array, items: { $ref: "#/components/schemas/Signal" } }
+        trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }
+        candles: { type: array, items: { $ref: "#/components/schemas/Candle" } }
+        structure_events: { type: array, items: { type: object, additionalProperties: true } }
+        order_blocks: { type: array, items: { type: object, additionalProperties: true } }
+        fvgs: { type: array, items: { type: object, additionalProperties: true } }
+        liquidity_levels: { type: array, items: { type: object, additionalProperties: true } }
+        sweeps: { type: array, items: { type: object, additionalProperties: true } }
+    GridRow:
+      type: object
+      properties:
+        params: { type: object, additionalProperties: { type: [number, string] } }
+        score: { type: [number, "null"] }
+        stats: { $ref: "#/components/schemas/Stats" }
+        summary: { type: object, additionalProperties: true }
+    GridResponse:
+      type: object
+      properties:
+        job_id: { type: string }
+        metric: { type: string }
+        backend: { type: string }
+        n_combinations: { type: integer }
+        n_completed: { type: integer }
+        best:
+          oneOf:
+            - $ref: "#/components/schemas/GridRow"
+            - type: "null"
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/GridRow" }
+x-websocket:
+  path: /stream
+  description: >-
+    First client message: {"action":"subscribe","symbol":"BTCUSDT","exchange":"binance",
+    "ltf":"15min","htf":"4h","interval":2}. Server sends {"type":"subscribed",...}
+    then candle_update every interval seconds and signal when the latest bar is
+    confirmed. Send {"action":"unsubscribe"} or {"action":"close"} to stop.
+    See docs/API.md for full message examples.

@@ -1,0 +1,30 @@
+HTF Trading Suite — Multi-Language Edition
+Copyright (c) 2026 HTF Suite Contributors
+
+This repository contains components under two licenses.
+
+1. MIT License (root LICENSE)
+   Applies to the Python core engine, CLI and FastAPI service (`python/`),
+   the Next.js dashboard (`web/`), SQL scripts (`sql/`), documentation
+   (`docs/`), examples (`examples/`), Docker/CI configuration and all other
+   files not listed in section 2.
+
+2. Apache License, Version 2.0 (root LICENSE-APACHE)
+   Applies to the native and service modules:
+     - `rust/`   — htf-native PyO3 extension
+     - `cpp/`    — htf_grid C++17 grid-search engine
+     - `go/`     — htf-suite-go ingestion gateway
+   The full license text is provided in `LICENSE-APACHE`. By using these
+   directories you agree to the terms of the Apache License, Version 2.0.
+
+The Python engine defines the reference semantics for the native
+implementations. The two licenses are compatible for this combined
+distribution; each file remains under the license of its component. Nothing
+in this NOTICE modifies the terms of either license.
+
+This software is provided for research and educational purposes only and is
+not financial advice. See LICENSE for the warranty disclaimer.
+
+Third-party dependencies (for example pandas, NumPy, FastAPI, Next.js, PyO3)
+are not vendored in this repository and remain under their respective
+licenses.
